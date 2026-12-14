@@ -20,7 +20,7 @@ The commands are re-runnable and safe to repeat.
 # 1. Kubernetes cluster + local registry (also writes .secrets\kubeconfig-timetable.yaml)
 powershell -ExecutionPolicy Bypass -File k8s\setup-local-cluster.ps1
 
-# 2. Jenkins: plugins, kubeconfig credential, TIMETABLE_SOURCE_DIR, pipeline job
+# 2. Jenkins: plugins, kubeconfig credential, pipeline job (builds from GitHub)
 #    needs .secrets\jenkins.env with JENKINS_URL / JENKINS_USER / JENKINS_TOKEN
 python jenkins\configure_jenkins.py
 ```
@@ -28,13 +28,15 @@ python jenkins\configure_jenkins.py
 `configure_jenkins.py` does the following:
 * installs plugins: Pipeline, Stage View, Pipeline Graph View, JUnit, Credentials Binding, Plain Credentials, Timestamper, Git, GitHub
 * creates the Secret-file credential **`kubeconfig-timetable`**, which the pipeline uses through `withCredentials`, so the kubeconfig is never written into the job
-* sets the global env var **`TIMETABLE_SOURCE_DIR`** to this folder. It is used only while the job has no Git SCM.
-* creates or updates the Pipeline job from the project `Jenkinsfile`
+* creates or updates the Pipeline job as **Pipeline script from SCM**: branch `main` of
+  https://github.com/shiven-devs/smart-college-timetable, Script Path `Jenkinsfile`, **Poll SCM** `H/5 * * * *`
+* sets the global env var `TIMETABLE_SOURCE_DIR`, used only with `--local` (build this folder instead of GitHub)
 
 ## 2. Run the pipeline
 
+* automatically: within about 5 minutes of a change reaching `main` (for example a merged pull request)
 * Jenkins UI: **timetable-generator-cicd → Build with Parameters → DEPLOY ✔ → Build**
-* or from a terminal, which also re-syncs the Jenkinsfile into the job:
+* or from a terminal, which also re-syncs the job settings:
   ```powershell
   python jenkins\configure_jenkins.py --build-only
   ```
@@ -42,10 +44,9 @@ python jenkins\configure_jenkins.py
 Stages: **Checkout → Unit Tests → Build Image → Push Versioned Image → Deploy to Kubernetes → Smoke Test**.
 Each build N produces image `localhost:5001/timetable-generator:1.0.N`, a JUnit report (44 tests), archived artefacts
 (`reports/junit.xml`, `reports/k8s-rendered.yaml`) and a Kubernetes revision annotated *"Jenkins build #N - image 1.0.N"*.
-The app sidebar shows `Build v1.0.N · ref local-N · host <pod-name>`.
+The app sidebar shows `Build v1.0.N · ref <commit> · host <pod-name>`.
 
-> While there is no Git SCM, the job holds a copy of the Jenkinsfile. If you edit `Jenkinsfile`, re-run
-> `python jenkins\configure_jenkins.py --build-only` (or `--skip-plugins`) to sync it.
+> Jenkins reads the `Jenkinsfile` from GitHub, so a change to it takes effect once it is merged into `main`.
 
 ## 3. Useful commands (evidence for the report)
 
@@ -84,14 +85,11 @@ and no image is pushed or deployed. Revert the change and build again.
    `docker start timetable-control-plane timetable-worker`.
 3. Jenkins starts automatically (Windows service).
 
-## 6. Switching to GitHub later (TS-06)
+## 6. GitHub integration (TS-06)
 
-1. Push the project to GitHub (`.secrets/` is ignored, so never commit tokens).
-2. Jenkins job → **Configure → Pipeline → Definition: Pipeline script from SCM → Git**, repository URL, branch `*/main`,
-   Script Path `Jenkinsfile`. Add a GitHub credential if the repo is private.
-3. Trigger: **GitHub hook trigger for GITScm polling**. This needs a public URL (e.g. ngrok) for the webhook, or use **Poll SCM** `H/5 * * * *`.
-4. Nothing in the Jenkinsfile changes. `checkout scm` is used automatically, and the image's `BUILD_REF` becomes the short commit SHA.
-5. Optional: remove `TIMETABLE_SOURCE_DIR` from *Manage Jenkins → System → Global properties*.
+* Repository: https://github.com/shiven-devs/smart-college-timetable (public, so Jenkins needs no credential).
+* Trigger: **Poll SCM**. A GitHub webhook would need a public URL for this laptop.
+* The image's `BUILD_REF` is the short commit SHA, which ties each running version to a commit.
 
 ## 7. Optional public cloud deployment
 
