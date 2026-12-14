@@ -1,0 +1,311 @@
+Issue Id,Parent Id,Issue Type,Summary,Description,Priority,Story Points,Sprint,Labels,Labels,Labels,Fix Version
+1,,Epic,Requirements & Design,"Problem analysis, SRS (functional + non-functional requirements), SDS and UML diagrams (use-case, class, sequence, activity, deployment).
+
+WBS 1",High,,,wbs-1,ref-E1,,
+2,,Epic,Data Management & Input Validation,"JSON dataset schema, sample data, loading, schema/reference validation and in-app editing of slots, groups, subjects, faculty and rooms.
+
+WBS 2",High,,,wbs-2,ref-E2,,
+3,,Epic,CSP Scheduling Engine,"Recursive backtracking solver with MCV/LCV heuristics, forward checking, consecutive lab blocks and search-limit safeguards.
+
+WBS 3",High,,,wbs-3,ref-E3,,
+4,,Epic,Hard-Constraint Validation & Audit,"Authoritative constraint checks used during search and an independent post-scheduling audit of every timetable.
+
+WBS 4",High,,,wbs-4,ref-E4,,
+5,,Epic,Bayesian Belief Network Slot Ranking,"Plain-Python BBN modelling soft preferences (time of day, session type, group and faculty load) to rank valid slots.
+
+WBS 5",High,,,wbs-5,ref-E5,,
+6,,Epic,Web UI & Integration,"Streamlit application: dashboard, configuration pages, BBN explorer, generation, comparison, weekly grids and CSV export.
+
+WBS 6",High,,,wbs-6,ref-E6,,
+7,,Epic,Testing & Quality Assurance,"Automated unit, integration and end-to-end test suites (44 tests) run locally and in CI.
+
+WBS 7",High,,,wbs-7,ref-E7,,
+8,,Epic,"DevOps: CI/CD, Containers & Deployment","Git/GitHub workflow, Jenkins pipeline, Docker multi-stage image, versioned registry, Kubernetes deployment, smoke tests and rollback.
+
+WBS 8",High,,,wbs-8,ref-E8,,
+9,,Epic,"Documentation, Report & Viva","Technical report (20+ pages), individual contribution and AI-usage logs, demo and viva preparation.
+
+WBS 9",High,,,wbs-9,ref-E9,,
+100,1,Story,Write the Software Requirements Specification (SRS),"As the project team, we want an agreed SRS listing functional and non-functional requirements so that everyone builds and tests against the same scope.
+
+h3. Acceptance criteria
+* Functional requirements are numbered (FR-x) and traceable to user stories
+* Non-functional requirements cover performance, usability, reliability, security, portability and maintainability
+* Hard vs. soft scheduling constraints are defined
+* Reviewed by all four members
+
+*Owner:* Vikas | WBS 1.1 | ref US-01",High,3,SCTG Sprint 1 - Foundations,documentation,ref-US-01,vikas,R1 - MVP
+101,1,Story,Write the SDS with UML diagrams,"As a developer, I want a design specification with UML diagrams so that module boundaries and interactions are clear before coding.
+
+h3. Acceptance criteria
+* Architecture and module responsibilities documented
+* Use-case, class, sequence, activity and deployment diagrams included
+* Data model (JSON schema) documented
+* Design decisions justified (CSP + BBN, Streamlit, Docker/Kubernetes)
+
+*Owner:* Suyash Pandey | WBS 1.2 | ref US-02",High,5,SCTG Sprint 1 - Foundations,documentation,ref-US-02,suyash-pandey,R1 - MVP
+102,1,Task,"Set up the Jira project: WBS epics, backlog, story map and sprints","Create the Scrum project, encode the WBS as epics, write user stories, build the story map and plan sprints.
+
+h3. Acceptance criteria
+* 9 WBS epics exist
+* All stories linked to an epic and estimated
+* 4 sprints created with goals
+
+*Owner:* Vikas | WBS 1.3 | ref TS-01",Medium,2,SCTG Sprint 1 - Foundations,project-management,ref-TS-01,vikas,R1 - MVP
+103,2,Story,Load the default sample dataset,"As a timetable coordinator, I want a realistic sample dataset loaded on start-up so that I can explore and demo the system immediately.
+
+h3. Acceptance criteria
+* data/sample_data.json loads without errors
+* Dashboard shows counts of groups, slots, rooms, faculty and subjects
+* 'Load Sample Data' resets any edits
+
+*Owner:* Vishal | WBS 2.1 | ref US-03",High,2,SCTG Sprint 1 - Foundations,data,ref-US-03,vishal,R1 - MVP
+104,2,Story,Upload a custom JSON dataset,"As a timetable coordinator, I want to upload my department's data as JSON so that I can generate a timetable for my own college.
+
+h3. Acceptance criteria
+* Upload accepts .json files only
+* Non-object or malformed JSON shows a clear error and keeps the previous data
+* Re-uploading the same file does not reset state
+
+*Owner:* Vishal | WBS 2.2 | ref US-04",Medium,3,SCTG Sprint 1 - Foundations,data,ref-US-04,vishal,R1 - MVP
+105,2,Story,Validate input data before scheduling,"As a timetable coordinator, I want my inputs validated with specific error messages so that I can fix bad data instead of getting a wrong timetable.
+
+h3. Acceptance criteria
+* Missing/duplicate IDs and dangling references (faculty, group, room type) are reported
+* Invalid slot times and impossible lab durations are reported
+* The scheduler is blocked while any input issue exists
+* A live validity badge is shown in the header
+
+*Owner:* Vishal | WBS 2.3 | ref US-05",Highest,5,SCTG Sprint 1 - Foundations,data,ref-US-05,vishal,R1 - MVP
+106,2,Story,"Edit slots, groups, subjects, faculty and rooms in the UI","As a timetable coordinator, I want to edit scheduling inputs in the browser so that I can try what-if changes without editing JSON by hand.
+
+h3. Acceptance criteria
+* Slots & Groups, Subjects & Faculty and Rooms & Labs pages are editable
+* Faculty availability matrix shows available/unavailable per slot
+* Edits persist across reruns and mark an existing timetable as outdated
+
+*Owner:* Vikas | WBS 2.4 | ref US-06",Medium,5,SCTG Sprint 3 - Intelligence & UI,ui,ref-US-06,vikas,R1 - MVP
+107,3,Story,Generate a clash-free timetable with CSP backtracking,"As a timetable coordinator, I want the system to place every required session with no faculty, room or student-group clashes so that the timetable can be published without manual fixing.
+
+h3. Acceptance criteria
+* All 12 sessions of the sample dataset are scheduled
+* Zero faculty, room and group double-bookings
+* Original inputs are not mutated
+* Statistics (nodes explored, backtracks, time) are reported
+
+*Owner:* Suyash Pandey | WBS 3.1 | ref US-07",Highest,8,SCTG Sprint 2 - Core Scheduler,csp,ref-US-07,suyash-pandey,R1 - MVP
+108,3,Story,Schedule multi-period labs in consecutive periods,"As a lab in-charge, I want practical sessions placed in consecutive periods in a lab with the required equipment so that experiments are not split across breaks.
+
+h3. Acceptance criteria
+* A 2-period lab occupies two consecutive periods on the same day
+* The room is a lab with enough capacity and required resources
+* The grid shows LAB 1/2 and LAB 2/2 badges
+
+*Owner:* Suyash Pandey | WBS 3.2 | ref US-08",High,5,SCTG Sprint 2 - Core Scheduler,csp,ref-US-08,suyash-pandey,R1 - MVP
+109,3,Story,Respect faculty availability,"As a faculty member, I want classes scheduled only in slots where I am available so that the timetable fits my other commitments.
+
+h3. Acceptance criteria
+* No session is placed in a slot the faculty marked unavailable
+* Changing availability and regenerating moves affected sessions
+
+*Owner:* Suyash Pandey | WBS 3.3 | ref US-09",High,3,SCTG Sprint 2 - Core Scheduler,csp,ref-US-09,suyash-pandey,R1 - MVP
+110,3,Story,Speed up search with MCV/LCV heuristics and forward checking,"As a timetable coordinator, I want generation to finish within seconds so that I can iterate on inputs interactively.
+
+h3. Acceptance criteria
+* Most-constrained-variable ordering and least-constraining-value ordering implemented
+* Forward checking can be toggled in the sidebar
+* Sample dataset solves in under 2 seconds
+
+*Owner:* Suyash Pandey | WBS 3.4 | ref US-10",Medium,5,SCTG Sprint 2 - Core Scheduler,csp,ref-US-10,suyash-pandey,R1 - MVP
+111,3,Story,Explain unsatisfiable problems vs. search-limit stops,"As a timetable coordinator, I want to know whether no timetable exists or the search limit was hit so that I know whether to relax constraints or raise the limit.
+
+h3. Acceptance criteria
+* Distinct UNSATISFIABLE and SEARCH_LIMIT_REACHED statuses
+* Max search nodes is configurable in the sidebar
+* Clear message for each case in the UI
+
+*Owner:* Suyash Pandey | WBS 3.5 | ref US-11",Medium,3,SCTG Sprint 2 - Core Scheduler,csp,ref-US-11,suyash-pandey,R1 - MVP
+112,4,Story,Independently audit every generated timetable,"As a head of department, I want each timetable verified by an independent validator before it is shown or exported so that no hidden clash reaches students.
+
+h3. Acceptance criteria
+* validate_timetable() checks faculty, room, group, capacity, type, resources, availability and lab continuity
+* A timetable with any violation is rejected with a list of issues
+* Only verified timetables can be exported
+
+*Owner:* Vishal | WBS 4.1 | ref US-12",Highest,5,SCTG Sprint 2 - Core Scheduler,validation,ref-US-12,vishal,R1 - MVP
+113,4,Story,"Match room type, capacity and resources","As a timetable coordinator, I want each session placed in a room of the right type and size with the needed equipment so that classes are not overcrowded or unequipped.
+
+h3. Acceptance criteria
+* Lecture rooms for lectures, labs for labs
+* Room capacity >= group size
+* All required resources present in the room
+
+*Owner:* Vishal | WBS 4.2 | ref US-13",High,3,SCTG Sprint 2 - Core Scheduler,validation,ref-US-13,vishal,R1 - MVP
+114,5,Story,Rank candidate slots with a Bayesian Belief Network,"As a student, I want lectures preferably in the morning and my daily load balanced so that the timetable is comfortable, not just valid.
+
+h3. Acceptance criteria
+* BBN with TimeOfDay, SessionType, GroupLoad, FacultyLoad -> StudentComfort, FacultyComfort -> SlotQuality
+* Exact inference by marginalising hidden nodes
+* 'Use BBN slot ranking' toggle orders valid slots by P(good)
+* Hard constraints remain fully enforced
+
+*Owner:* Shiven Kumar | WBS 5.1 | ref US-14",High,8,SCTG Sprint 3 - Intelligence & UI,bbn,ref-US-14,shiven-kumar,R1 - MVP
+115,5,Story,Balance faculty daily teaching load,"As a faculty member, I want my teaching spread across the week so that I do not get overloaded days.
+
+h3. Acceptance criteria
+* FacultyLoad evidence derived from periods already assigned that day
+* Heavy-load slots score lower than light-load slots
+
+*Owner:* Shiven Kumar | WBS 5.2 | ref US-15",Medium,3,SCTG Sprint 3 - Intelligence & UI,bbn,ref-US-15,shiven-kumar,R1 - MVP
+116,5,Story,"Explain the BBN: DAG, CPTs and what-if calculator","As a timetable coordinator, I want to see how the BBN scores a slot so that I can trust and explain its recommendations.
+
+h3. Acceptance criteria
+* DAG diagram of the network
+* All CPTs shown as tables
+* Interactive calculator shows the 4 marginalisation terms and P(good)
+
+*Owner:* Shiven Kumar | WBS 5.3 | ref US-16",Medium,5,SCTG Sprint 3 - Intelligence & UI,bbn,ref-US-16,shiven-kumar,R1 - MVP
+117,5,Story,Compare CSP-only and CSP+BBN side by side,"As a head of department, I want a side-by-side comparison of plain CSP and BBN-ranked timetables so that I can see the quality gain.
+
+h3. Acceptance criteria
+* Both runs report conflicts, sessions, average and minimum BBN score, afternoon sessions
+* BBN mode shows higher average score on the sample dataset
+
+*Owner:* Shiven Kumar | WBS 5.4 | ref US-17",Medium,3,SCTG Sprint 3 - Intelligence & UI,bbn,ref-US-17,shiven-kumar,R1 - MVP
+118,6,Story,Overview dashboard with KPIs,"As a timetable coordinator, I want a dashboard summarising my inputs and their validity so that I can see readiness at a glance.
+
+h3. Acceptance criteria
+* KPI cards for groups, slots, rooms, faculty, subjects, sessions
+* Validation banner
+* Subject allocation and faculty load bars
+* Quick-navigation actions
+
+*Owner:* Vikas | WBS 6.1 | ref US-18",Medium,3,SCTG Sprint 3 - Intelligence & UI,ui,ref-US-18,vikas,R1 - MVP
+119,6,Story,"View weekly timetable grids by group, faculty, room or master","As a student or faculty member, I want a colour-coded weekly grid filtered to me so that I can read my own timetable quickly.
+
+h3. Acceptance criteria
+* Day x Period grid
+* Filters: student group, faculty, room, master combined
+* Lab sessions shown across both periods
+* Per-session BBN score shown
+
+*Owner:* Vikas | WBS 6.2 | ref US-19",High,5,SCTG Sprint 3 - Intelligence & UI,ui,ref-US-19,vikas,R1 - MVP
+120,6,Story,Export the verified timetable as CSV,"As a timetable coordinator, I want to download the timetable as CSV so that I can share it or import it into other systems.
+
+h3. Acceptance criteria
+* Download button only for a verified timetable
+* CSV has day, period, time, subject, faculty, group, room columns
+
+*Owner:* Vikas | WBS 6.3 | ref US-20",Medium,2,SCTG Sprint 3 - Intelligence & UI,ui,ref-US-20,vikas,R1 - MVP
+121,6,Story,Flag outdated timetables when inputs change,"As a timetable coordinator, I want to be warned when the shown timetable no longer matches the inputs so that I never export a stale schedule.
+
+h3. Acceptance criteria
+* Changing any input or the BBN toggle marks the timetable outdated
+* Warning shown until regenerated
+
+*Owner:* Vikas | WBS 6.4 | ref US-21",Low,2,SCTG Sprint 3 - Intelligence & UI,ui,ref-US-21,vikas,R1 - MVP
+122,7,Task,Unit tests for the CSP scheduler (10 scenarios),"Automated tests for success, faculty/room/group conflicts, consecutive labs, impossible problems, backtracking, invalid inputs, input preservation and search limits.
+
+h3. Acceptance criteria
+* tests/test_scheduler.py passes in CI
+
+*Owner:* Suyash Pandey | WBS 7.1 | ref TS-02",High,3,SCTG Sprint 2 - Core Scheduler,testing,ref-TS-02,suyash-pandey,R1 - MVP
+123,7,Task,Unit tests for data loading and constraint validation (18 scenarios),"Automated tests for every hard constraint, input validation and full-timetable audit with multiple conflicts.
+
+h3. Acceptance criteria
+* tests/test_constraints.py passes in CI
+
+*Owner:* Vishal | WBS 7.2 | ref TS-03",High,3,SCTG Sprint 2 - Core Scheduler,testing,ref-TS-03,vishal,R1 - MVP
+124,7,Task,Unit and integration tests for the BBN,"Tests for CPT validity, evidence discretisation, lab averaging, ranking order and BBN-ranked timetable validity.
+
+h3. Acceptance criteria
+* tests/test_bbn.py passes in CI
+
+*Owner:* Shiven Kumar | WBS 7.3 | ref TS-04",Medium,3,SCTG Sprint 3 - Intelligence & UI,testing,ref-TS-04,shiven-kumar,R1 - MVP
+125,7,Task,End-to-end frontend integration tests (10 scenarios),"Tests for the full pipeline and session-state behaviour behind the Streamlit UI.
+
+h3. Acceptance criteria
+* tests/test_frontend_integration.py passes in CI
+* Total suite: 44 tests green
+
+*Owner:* Vikas | WBS 7.4 | ref TS-05",Medium,3,SCTG Sprint 3 - Intelligence & UI,testing,ref-TS-05,vikas,R1 - MVP
+126,8,Story,Containerise the app with a multi-stage Dockerfile,"As a developer, I want the app packaged as a Docker image so that it runs identically on every machine and in Kubernetes.
+
+h3. Acceptance criteria
+* Stages: base, test, runtime
+* Runtime runs as non-root with a HEALTHCHECK
+* Dependencies pinned for reproducible builds
+* OCI labels record version, build date and revision
+
+*Owner:* Suyash Pandey | WBS 8.1 | ref US-22",High,3,SCTG Sprint 4 - DevOps & Release,devops,ref-US-22,suyash-pandey,R2 - DevOps & Release
+127,8,Story,Run tests automatically in a Jenkins pipeline,"As a developer, I want every change built and tested by Jenkins so that broken code is caught before deployment.
+
+h3. Acceptance criteria
+* Declarative Jenkinsfile in the repository
+* Tests run inside the Docker test image
+* JUnit results published with trend chart
+* Pipeline stops on test failure
+
+*Owner:* Shiven Kumar | WBS 8.2 | ref US-23",Highest,5,SCTG Sprint 4 - DevOps & Release,devops,ref-US-23,shiven-kumar,R2 - DevOps & Release
+128,8,Story,Publish a versioned image for every build,"As a release manager, I want each build to push an immutable, versioned image so that any version can be redeployed or rolled back.
+
+h3. Acceptance criteria
+* Image tagged 1.0.<build number> and latest
+* Pushed to the registry at localhost:5001
+* Tag list shows every released version
+
+*Owner:* Suyash Pandey | WBS 8.3 | ref US-24",High,2,SCTG Sprint 4 - DevOps & Release,devops,ref-US-24,suyash-pandey,R2 - DevOps & Release
+129,8,Story,Deploy automatically to Kubernetes with zero-downtime rollouts,"As a timetable coordinator, I want new versions deployed without downtime so that the app is always available.
+
+h3. Acceptance criteria
+* kind cluster (control-plane + worker) with Namespace, Deployment (2 replicas) and NodePort Service
+* Rolling update with maxUnavailable 0, readiness and liveness probes
+* Automatic rollout undo if the rollout fails
+* App reachable at http://localhost:30501
+
+*Owner:* Vishal | WBS 8.4 | ref US-25",Highest,5,SCTG Sprint 4 - DevOps & Release,devops,ref-US-25,vishal,R2 - DevOps & Release
+130,8,Story,Smoke-test the deployment,"As a release manager, I want an automatic health check after each deployment so that a broken release is detected immediately.
+
+h3. Acceptance criteria
+* Pipeline polls /_stcore/health until HTTP 200
+* Build fails if the app is not healthy
+* Rollout history is printed
+
+*Owner:* Shiven Kumar | WBS 8.5 | ref US-26",High,2,SCTG Sprint 4 - DevOps & Release,devops,ref-US-26,shiven-kumar,R2 - DevOps & Release
+131,8,Task,"GitHub repository with branches, pull requests and code review","Create the GitHub repository, use feature branches per story (e.g. feature/SCTG-12-...), open pull requests, review and merge; switch the Jenkins job to 'Pipeline script from SCM'.
+
+h3. Acceptance criteria
+* Each member has commits and at least one reviewed PR
+* Branch/commit names contain Jira keys
+* Jenkins builds from GitHub
+
+*Owner:* Shiven Kumar | WBS 8.6 | ref TS-06",High,3,SCTG Sprint 4 - DevOps & Release,devops,ref-TS-06,shiven-kumar,R2 - DevOps & Release
+132,8,Task,Link Jira with GitHub and Jenkins,"Install GitHub for Jira and Jenkins for Jira so commits, PRs, builds and deployments appear on Jira issues.
+
+h3. Acceptance criteria
+* Development panel on issues shows branches/commits/PRs
+* Builds and deployments visible in Jira
+
+*Owner:* Vikas | WBS 8.7 | ref TS-07",Medium,2,SCTG Sprint 4 - DevOps & Release,devops,ref-TS-07,vikas,R2 - DevOps & Release
+133,9,Story,Write the technical project report,"As the course faculty, I want a complete technical report so that I can assess design, implementation, DevOps and results.
+
+h3. Acceptance criteria
+* At least 20 pages, Times New Roman 12 pt, single spacing
+* Cover page, introduction, technical details, results with screenshots, conclusion, references
+* Soft-bound hard copy submitted by 16.12.2026
+
+*Owner:* Vikas | WBS 9.1 | ref US-27",High,5,SCTG Sprint 4 - DevOps & Release,documentation,ref-US-27,vikas,R2 - DevOps & Release
+134,9,Task,Record individual contributions and AI-tool usage,"Keep a contribution log per member and an AI-usage log noting what was generated, how it was validated and what was changed.
+
+h3. Acceptance criteria
+* docs/individual-contributions.md complete
+* docs/ai-usage-log.md complete
+
+*Owner:* Vishal | WBS 9.2 | ref TS-08",Medium,2,SCTG Sprint 4 - DevOps & Release,documentation,ref-TS-08,vishal,R2 - DevOps & Release
+135,9,Task,Prepare the end-to-end demo and viva,"Rehearse the flow: Jira story -> code change -> Jenkins build -> new image version -> Kubernetes rollout -> app shows the new build number.
+
+h3. Acceptance criteria
+* Demo script in docs/demo-script.md
+* Each member can explain their module and one DevOps tool
+
+*Owner:* Shiven Kumar | WBS 9.3 | ref TS-09",Medium,2,SCTG Sprint 4 - DevOps & Release,demo,ref-TS-09,shiven-kumar,R2 - DevOps & Release

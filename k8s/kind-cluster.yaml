@@ -1,0 +1,15 @@
+# Local Kubernetes cluster (kind = Kubernetes-in-Docker) for the Timetable Generator.
+# Created by k8s/setup-local-cluster.ps1 - do not run `kind create` by hand unless
+# you also wire up the local registry (see that script).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: timetable
+nodes:
+  - role: control-plane
+    # Expose the app's NodePort (30501) on the host: http://localhost:30501
+    extraPortMappings:
+      - containerPort: 30501
+        hostPort: 30501
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+  - role: worker
