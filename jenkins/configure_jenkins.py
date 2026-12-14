@@ -10,10 +10,12 @@ What it does
   1. Installs the plugins the pipeline needs (and restarts Jenkins if required).
   2. Stores the kind cluster kubeconfig as Secret-file credential "kubeconfig-timetable".
   3. Sets global env var TIMETABLE_SOURCE_DIR (used while the job has no Git/GitHub SCM).
-  4. Creates/updates Pipeline job "timetable-generator-cicd" from ./Jenkinsfile.
+  4. Creates/updates Pipeline job "timetable-generator-cicd" as "Pipeline script from SCM":
+     builds the main branch of the GitHub repository and polls it every ~5 minutes.
+     (--local instead copies ./Jenkinsfile into the job and builds this folder.)
   5. Optionally triggers a build and streams the console log  (--build).
 
-Usage:  python jenkins/configure_jenkins.py [--build] [--skip-plugins]
+Usage:  python jenkins/configure_jenkins.py [--build] [--skip-plugins] [--local]
 """
 from __future__ import annotations
 
@@ -34,6 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SECRETS = ROOT / ".secrets"
 JOB_NAME = "timetable-generator-cicd"
 CRED_ID = "kubeconfig-timetable"
+GIT_URL = "https://github.com/shiven-devs/smart-college-timetable.git"
 
 PLUGINS = [
     "workflow-aggregator",      # Pipeline (declarative + Jenkinsfile)
@@ -172,33 +175,66 @@ println envProp.envVars['TIMETABLE_SOURCE_DIR']
     print("[ok] TIMETABLE_SOURCE_DIR =", j.groovy(script))
 
 
-def job_config_xml() -> str:
-    jenkinsfile = (ROOT / "Jenkinsfile").read_text(encoding="utf-8")
+def job_config_xml(local: bool = False) -> str:
+    source = "this project folder" if local else f"{GIT_URL} (branch main, polled every ~5 minutes)"
     description = (
         "CI/CD for the Smart College Timetable Generator: tests in Docker (JUnit), versioned image "
         "pushed to localhost:5001, rolling deploy to the kind Kubernetes cluster, smoke test. "
-        "App: http://localhost:30501. Definition synced from the project Jenkinsfile by "
-        "jenkins/configure_jenkins.py (switch to 'Pipeline script from SCM' once GitHub is set up)."
+        f"App: http://localhost:30501. Source: {source}."
     )
+    triggers = ""
+    if local:
+        jenkinsfile = (ROOT / "Jenkinsfile").read_text(encoding="utf-8")
+        definition = f"""<definition class="org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition" plugin="workflow-cps">
+    <script>{escape(jenkinsfile)}</script>
+    <sandbox>true</sandbox>
+  </definition>"""
+    else:
+        triggers = """
+    <org.jenkinsci.plugins.workflow.job.properties.PipelineTriggersJobProperty>
+      <triggers>
+        <hudson.triggers.SCMTrigger>
+          <spec>H/5 * * * *</spec>
+          <ignorePostCommitHooks>false</ignorePostCommitHooks>
+        </hudson.triggers.SCMTrigger>
+      </triggers>
+    </org.jenkinsci.plugins.workflow.job.properties.PipelineTriggersJobProperty>"""
+        definition = f"""<definition class="org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition" plugin="workflow-cps">
+    <scm class="hudson.plugins.git.GitSCM" plugin="git">
+      <configVersion>2</configVersion>
+      <userRemoteConfigs>
+        <hudson.plugins.git.UserRemoteConfig>
+          <url>{escape(GIT_URL)}</url>
+        </hudson.plugins.git.UserRemoteConfig>
+      </userRemoteConfigs>
+      <branches>
+        <hudson.plugins.git.BranchSpec>
+          <name>*/main</name>
+        </hudson.plugins.git.BranchSpec>
+      </branches>
+      <doGenerateSubmoduleConfigurations>false</doGenerateSubmoduleConfigurations>
+      <submoduleCfg class="empty-list"/>
+      <extensions/>
+    </scm>
+    <scriptPath>Jenkinsfile</scriptPath>
+    <lightweight>true</lightweight>
+  </definition>"""
     return f"""<?xml version='1.1' encoding='UTF-8'?>
 <flow-definition plugin="workflow-job">
   <description>{escape(description)}</description>
   <keepDependencies>false</keepDependencies>
   <properties>
-    <org.jenkinsci.plugins.workflow.job.properties.DisableConcurrentBuildsJobProperty/>
+    <org.jenkinsci.plugins.workflow.job.properties.DisableConcurrentBuildsJobProperty/>{triggers}
   </properties>
-  <definition class="org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition" plugin="workflow-cps">
-    <script>{escape(jenkinsfile)}</script>
-    <sandbox>true</sandbox>
-  </definition>
+  {definition}
   <triggers/>
   <disabled>false</disabled>
 </flow-definition>
 """
 
 
-def upsert_job(j: Jenkins) -> None:
-    xml = job_config_xml().encode("utf-8")
+def upsert_job(j: Jenkins, local: bool = False) -> None:
+    xml = job_config_xml(local).encode("utf-8")
     status, _, _ = j.request(f"/job/{JOB_NAME}/api/json")
     if status == 200:
         status, body, _ = j.request(f"/job/{JOB_NAME}/config.xml", xml, "application/xml")
@@ -243,6 +279,7 @@ def main() -> int:
     ap.add_argument("--build", action="store_true", help="trigger a build and stream its log")
     ap.add_argument("--skip-plugins", action="store_true")
     ap.add_argument("--build-only", action="store_true", help="only sync the job and build")
+    ap.add_argument("--local", action="store_true", help="build this folder instead of GitHub")
     args = ap.parse_args()
 
     cfg = load_env()
@@ -257,7 +294,7 @@ def main() -> int:
             install_plugins(j)
         upsert_kubeconfig_credential(j)
         set_global_env(j)
-    upsert_job(j)
+    upsert_job(j, args.local)
     if args.build or args.build_only:
         return trigger_and_follow(j)
     return 0
