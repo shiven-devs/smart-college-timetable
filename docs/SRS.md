@@ -5,122 +5,187 @@
 |---|---|
 | Course | Software Engineering & Project Management (S5CCS02), ABL 1 & 2, 2026-27 |
 | Version | 1.0 |
-| Product | Web application that generates clash-free weekly college timetables using Constraint Satisfaction (CSP) and ranks slot quality with a Bayesian Belief Network (BBN) |
-| Jira project | SCTG (epics E1–E9; stories US-xx, tasks TS-xx referenced below) |
+| Product | A web-based system for generating clash-free weekly college timetables using Constraint Satisfaction (CSP) and evaluating slot preferences through a Bayesian Belief Network (BBN) |
+| Jira Project | SCTG (epics E1–E9; stories US-xx and tasks TS-xx referenced below) |
 
 ---
 
 ## 1. Introduction
 
 ### 1.1 Purpose
-This document specifies the functional and non-functional requirements of the Smart College Timetable Generator. It is the baseline for design (see [SDS.md](SDS.md)), the Jira backlog ([../jira/backlog.json](../jira/backlog.json)) and the automated test suites.
 
-### 1.2 Problem statement
-Building a weekly college timetable by hand is slow and error-prone. A single change, such as a faculty member becoming unavailable, can cascade into clashes between faculty, rooms and student groups. Labs need consecutive periods in equipped rooms. Beyond being *valid*, a good timetable should also be *comfortable*: lectures in the morning, no overloaded days for students or faculty.
+The objective of this document is to define the functional and non-functional requirements of the Smart College Timetable Generator. It acts as the primary reference for the system design ([SDS.md](SDS.md)), Jira project backlog ([../jira/backlog.json](../jira/backlog.json)), and automated testing activities.
 
-### 1.3 Scope
-The system takes the department's scheduling data (groups, time slots, rooms, faculty, subjects) as JSON or as in-browser edits. It validates the data and generates a timetable that satisfies every hard constraint. Optionally, it ranks candidate slots with a BBN to improve soft-preference quality. It verifies the result independently, displays it as filterable weekly grids, and exports it as CSV. It is delivered as a container image and deployed to Kubernetes through a Jenkins CI/CD pipeline.
+### 1.2 Problem Statement
 
-Out of scope for v1.0: user accounts and login, persistent database storage, multi-department campus-wide optimisation, room booking for non-teaching events.
+Preparing a college timetable manually requires considerable time and can easily lead to scheduling mistakes. Even a small modification, such as a faculty member becoming unavailable, may create multiple conflicts involving classrooms, faculty members, and student groups.
 
-### 1.4 Definitions
-| Term | Meaning |
+Laboratory sessions introduce additional requirements because they must occupy consecutive periods in rooms with the necessary equipment.
+
+Apart from satisfying scheduling rules, a timetable should also provide a comfortable academic routine. For example, lectures should preferably be scheduled during morning hours, and the daily workload of students and faculty should remain balanced.
+
+### 1.3 Project Scope
+
+The system accepts departmental scheduling information, including student groups, time slots, rooms, faculty members, and subjects. Data can be provided through a JSON file or modified directly using the browser interface.
+
+After receiving the input, the application performs validation and generates a timetable that follows all mandatory scheduling constraints.
+
+An optional Bayesian Belief Network (BBN) can be enabled to rank valid scheduling options according to their soft-preference scores.
+
+The generated timetable is independently verified before being presented through interactive weekly grids. Users can filter the results and download the verified timetable in CSV format.
+
+The application is packaged as a container image and deployed on Kubernetes using a Jenkins-based CI/CD pipeline.
+
+**Features excluded from Version 1.0:**
+
+- User registration, accounts, and authentication.
+- Persistent database storage.
+- Campus-wide optimization involving multiple departments.
+- Room reservations for activities other than teaching.
+
+### 1.4 Definitions and Terminology
+
+| Term | Description |
 |---|---|
-| Slot | One period on one day (e.g. `MON_1`, Monday period 1, 09:00–10:00) |
-| Session / task | One required meeting of a subject with a group (a 2-period lab is one task occupying 2 consecutive slots) |
-| Hard constraint | Must never be violated (clashes, availability, room type/capacity/resources, lab continuity) |
-| Soft constraint | Preference that improves quality (morning lectures, balanced daily load) |
-| CSP | Constraint Satisfaction Problem, solved by recursive backtracking |
-| MCV / LCV | Most-Constrained-Variable / Least-Constraining-Value heuristics |
-| BBN | Bayesian Belief Network; here 4 evidence nodes → 2 hidden nodes → SlotQuality |
+| Slot | A single teaching period on a particular day. Example: `MON_1` represents Monday's first period (09:00–10:00). |
+| Session / Task | One required class meeting for a subject and student group. A two-period laboratory is treated as one task occupying two consecutive slots. |
+| Hard Constraint | A mandatory scheduling condition that cannot be violated, such as availability, clashes, room capacity, room resources, or lab continuity. |
+| Soft Constraint | A scheduling preference used to improve timetable quality, such as morning lectures and balanced daily workloads. |
+| CSP | Constraint Satisfaction Problem, implemented using recursive backtracking. |
+| MCV / LCV | Most-Constrained-Variable and Least-Constraining-Value heuristics used during the search process. |
+| BBN | Bayesian Belief Network consisting of four evidence nodes, two hidden nodes, and the final SlotQuality output. |
 
-### 1.5 Users (actors)
-| Actor | Goals |
+### 1.5 System Users (Actors)
+
+| Actor | Main Responsibilities |
 |---|---|
-| Timetable Coordinator | Enter/upload data, generate, compare, export timetables |
-| Head of Department | Review quality and correctness before publishing |
-| Faculty member | Classes only when available, balanced daily load |
-| Student | Clash-free timetable, comfortable daily schedule |
-| Lab in-charge | Labs in consecutive periods in equipped labs |
-| Developer / DevOps engineer | Build, test, version and deploy the application automatically |
+| Timetable Coordinator | Provides or uploads scheduling data, generates timetables, compares results, and exports schedules. |
+| Head of Department | Checks timetable correctness and overall quality before approval or publication. |
+| Faculty Member | Expects classes to be assigned only during available periods with a balanced daily workload. |
+| Student | Requires a clash-free timetable with a comfortable daily schedule. |
+| Lab In-charge | Ensures laboratory sessions are conducted in properly equipped rooms with consecutive periods. |
+| Developer / DevOps Engineer | Manages application development, testing, versioning, and automated deployment. |
 
 ---
 
-## 2. Overall description
+## 2. Overall System Description
 
-### 2.1 Product perspective
-A stand-alone Python 3.11 / Streamlit web application. Modules: `data.py` (loading + validation), `constraints.py` (hard-constraint checks + audit), `scheduler.py` (CSP engine), `bbn.py` (soft-preference network), `timetable_utils.py` (pipeline orchestration, grids, CSV), `app.py` (UI). It runs as a Docker container on a Kubernetes cluster.
+### 2.1 Product Perspective
 
-### 2.2 Operating environment
-* Server: any OCI container runtime / Kubernetes ≥ 1.27; image `timetable-generator` (python:3.11-slim base); 256–512 MiB memory per pod.
-* Client: any modern browser (Chrome, Edge, Firefox) at `http://<host>:30501`.
-* CI/CD: Jenkins 2.5xx with Pipeline plugins, Docker Engine, kubectl.
+The Smart College Timetable Generator is an independent web application developed using **Python 3.11 and Streamlit**.
 
-### 2.3 Constraints and assumptions
-* The input dataset fits in memory (tens of subjects, a few hundred slot-room combinations per department).
-* The BBN's conditional probability tables are heuristic domain assumptions, not learned from data.
-* A single coordinator edits one dataset at a time per browser session; nothing is persisted server-side.
+The application is divided into the following modules:
+
+- `data.py` – Responsible for loading input datasets and validating their structure.
+- `constraints.py` – Contains hard-constraint checking and independent timetable validation.
+- `scheduler.py` – Implements the CSP-based timetable generation algorithm.
+- `bbn.py` – Handles the Bayesian Belief Network used for soft-preference evaluation.
+- `timetable_utils.py` – Manages scheduling pipeline execution, timetable grids, and CSV generation.
+- `app.py` – Provides the user interface and application interactions.
+
+The complete application runs inside a Docker container and can be deployed on a Kubernetes cluster.
+
+### 2.2 Operating Environment
+
+**Server Environment:**
+- Supports any OCI-compatible container runtime or Kubernetes version 1.27 and above.
+- Application image: `timetable-generator`.
+- Base image: `python:3.11-slim`.
+- Memory allocation: 256–512 MiB per pod.
+
+**Client Environment:**
+- Accessible through modern web browsers, including Chrome, Edge, and Firefox.
+- Application URL format: `http://<host>:30501`.
+
+**CI/CD Environment:**
+- Jenkins 2.5xx with Pipeline plugins.
+- Docker Engine for container image creation.
+- `kubectl` for Kubernetes deployment management.
+
+### 2.3 Constraints and Assumptions
+
+- The application is designed to process datasets that can fit into memory, typically containing tens of subjects and a few hundred slot-room combinations per department.
+- BBN Conditional Probability Tables are based on predefined heuristic assumptions rather than probabilities learned from historical scheduling data.
+- Each browser session is assumed to have one coordinator working with a single dataset at a time.
+- Scheduling information is not permanently stored on the server.
 
 ---
 
-## 3. Functional requirements
+## 3. Functional Requirements
+
+Functional requirements describe the operations and capabilities that the application must provide.
 
 | ID | Requirement | Priority | Story |
 |---|---|---|---|
-| FR-1 | Load the bundled sample dataset on start-up and on demand ("Load Sample Data") | High | US-03 |
-| FR-2 | Upload a custom dataset as a JSON object; reject non-object or malformed JSON with an error and keep the previous data | Medium | US-04 |
-| FR-3 | Validate input before scheduling: missing/duplicate IDs, dangling references (faculty, group, room type), invalid times, impossible lab durations; block the scheduler while issues exist | Highest | US-05 |
-| FR-4 | Edit slots, groups, subjects, faculty availability and rooms in the browser | Medium | US-06 |
-| FR-5 | Generate a timetable that schedules every required session with no faculty, room or student-group double booking | Highest | US-07 |
-| FR-6 | Place multi-period labs in consecutive periods on the same day in a lab room with the required resources | High | US-08 |
-| FR-7 | Place sessions only in slots where the faculty member is available | High | US-09 |
-| FR-8 | Match room type (classroom/lab), capacity ≥ group size and required resources | High | US-13 |
-| FR-9 | Use MCV ordering, LCV value ordering and optional forward checking; enforce a configurable search-node limit | Medium | US-10 |
-| FR-10 | Distinguish *unsatisfiable* from *search limit reached* and explain each to the user | Medium | US-11 |
-| FR-11 | Audit every generated timetable independently (`validate_timetable`) before display or export; reject any violation | Highest | US-12 |
-| FR-12 | Optionally rank valid candidate slots by P(SlotQuality = good \| evidence) from the BBN | High | US-14, US-15 |
-| FR-13 | Show the BBN structure (DAG), all CPTs and an interactive what-if slot score calculator | Medium | US-16 |
-| FR-14 | Compare CSP-only and CSP+BBN results side by side (conflicts, sessions, average/min score, afternoon sessions) | Medium | US-17 |
-| FR-15 | Dashboard with KPI cards, validation banner, allocation and load bars | Medium | US-18 |
-| FR-16 | Colour-coded weekly grids filterable by student group, faculty, room and master view, with lab and score badges | High | US-19 |
-| FR-17 | Export the verified timetable as CSV | Medium | US-20 |
-| FR-18 | Mark the displayed timetable as outdated when any input or the BBN toggle changes | Low | US-21 |
-| FR-19 | Display the running build version and serving host (pod) in the UI | Low | US-25 |
+| FR-1 | Automatically load the default sample dataset when the application starts and allow users to reload it through "Load Sample Data". | High | US-03 |
+| FR-2 | Accept custom datasets in JSON object format. Invalid JSON or non-object inputs must produce an error without replacing the previously loaded data. | Medium | US-04 |
+| FR-3 | Perform input validation before starting scheduling. Detect missing or duplicate IDs, invalid references to faculty, groups and room types, incorrect time values, and impossible lab durations. Scheduling must remain blocked until these issues are resolved. | Highest | US-05 |
+| FR-4 | Allow users to modify time slots, student groups, subjects, faculty availability, and room information directly through the browser. | Medium | US-06 |
+| FR-5 | Generate a timetable containing all required sessions while preventing faculty, room, and student-group double booking. | Highest | US-07 |
+| FR-6 | Schedule multi-period laboratory sessions in consecutive periods on the same day, using a laboratory with the required resources. | High | US-08 |
+| FR-7 | Assign classes only to time slots during which the respective faculty member is available. | High | US-09 |
+| FR-8 | Verify room type (classroom/lab), ensure room capacity is at least equal to the student-group size, and check all required resources before assignment. | High | US-13 |
+| FR-9 | Implement MCV for variable selection, LCV for candidate ordering, optional forward checking, and a configurable search-node limit. | Medium | US-10 |
+| FR-10 | Identify unsatisfiable scheduling problems separately from search-limit conditions and provide an understandable explanation to the user. | Medium | US-11 |
+| FR-11 | Run an independent timetable audit using `validate_timetable` before displaying or exporting results. Any timetable containing violations must be rejected. | Highest | US-12 |
+| FR-12 | Provide an optional BBN-based ranking mechanism that calculates P(SlotQuality = good \| evidence) for valid candidate time slots. | High | US-14, US-15 |
+| FR-13 | Display the BBN architecture (DAG), its Conditional Probability Tables (CPTs), and an interactive what-if slot score calculator. | Medium | US-16 |
+| FR-14 | Provide a side-by-side comparison of CSP-only and CSP+BBN results using conflicts, completed sessions, average and minimum scores, and afternoon session counts. | Medium | US-17 |
+| FR-15 | Provide an overview dashboard containing KPI cards, input validation notifications, subject allocation information, and faculty workload bars. | Medium | US-18 |
+| FR-16 | Display weekly timetables using colour-coded grids with filters for student groups, faculty, rooms, and the combined master view. Include laboratory and score indicators. | High | US-19 |
+| FR-17 | Allow users to download the independently verified timetable in CSV format. | Medium | US-20 |
+| FR-18 | Automatically identify the currently displayed timetable as outdated whenever input data or the BBN ranking setting is modified. | Low | US-21 |
+| FR-19 | Show the currently running build version and the host or pod serving the application in the user interface. | Low | US-25 |
 
 ---
 
-## 4. Non-functional requirements
+## 4. Non-Functional Requirements
 
-| ID | Category | Requirement | How it is verified |
+Non-functional requirements define the expected performance, reliability, security, and quality of the application.
+
+| ID | Category | Requirement | Verification Method |
 |---|---|---|---|
-| NFR-1 | Performance | Sample dataset (12 sessions) solves in < 2 s; UI interactions respond in < 1 s | Scheduler statistics (`execution_time_ms`), test suite runtime |
-| NFR-2 | Correctness | 0 hard-constraint violations in any displayed/exported timetable | Independent audit + 44 automated tests in CI |
-| NFR-3 | Reliability / availability | Zero-downtime deployments; failed rollouts roll back automatically; 2 replicas | Kubernetes RollingUpdate (`maxUnavailable: 0`), readiness/liveness probes, Jenkins rollback step |
-| NFR-4 | Usability | A first-time coordinator can generate and export a timetable from the sample data in < 5 minutes without training; clear error messages with suggestions | Demo walk-through |
-| NFR-5 | Maintainability | Modular design (one responsibility per module), type hints, docstrings; every module covered by a test suite | Code review, test report |
-| NFR-6 | Portability | Runs identically on any machine with Docker; deployable to any Kubernetes cluster or container cloud | Multi-stage Dockerfile, Kubernetes manifests |
-| NFR-7 | Reproducibility | Pinned dependencies; every build produces an immutable versioned image `1.0.<build>` | `requirements.txt`, registry tag list |
-| NFR-8 | Security | Container runs as non-root (UID 10001), drops all Linux capabilities, no privilege escalation; no credentials in source or images | Dockerfile/Kubernetes securityContext, `.gitignore`/`.dockerignore` for `.secrets/` |
-| NFR-9 | Traceability | Every requirement maps to a Jira story; every deployment records its build number (Kubernetes change-cause, UI build label) | This table, `kubectl rollout history` |
-| NFR-10 | Explainability | BBN recommendations are explainable via the DAG, CPTs and per-session scores | BBN page |
+| NFR-1 | Performance | The default sample dataset containing 12 sessions should be scheduled in less than 2 seconds. Normal UI interactions should respond within 1 second. | Scheduler statistics (`execution_time_ms`) and test suite execution time. |
+| NFR-2 | Correctness | No hard-constraint violations should exist in any timetable displayed or exported by the application. | Independent timetable auditing and 44 automated CI tests. |
+| NFR-3 | Reliability / Availability | Application updates should not cause downtime. Failed deployments must be rolled back automatically, with two application replicas maintained. | Kubernetes RollingUpdate (`maxUnavailable: 0`), readiness/liveness probes, and Jenkins rollback step. |
+| NFR-4 | Usability | A new coordinator should be able to generate and export a timetable using the default dataset within 5 minutes without prior training. Error messages should be understandable and include suggestions. | Demonstration walkthrough. |
+| NFR-5 | Maintainability | The application should follow a modular structure with clear responsibilities, type hints, and docstrings. Every module should have test coverage. | Code review and automated test reports. |
+| NFR-6 | Portability | The system should behave consistently on machines supporting Docker and should be deployable to Kubernetes clusters or container-based cloud platforms. | Multi-stage Dockerfile and Kubernetes manifests. |
+| NFR-7 | Reproducibility | Application dependencies must be pinned, and each build should generate an immutable versioned image using the `1.0.<build>` format. | `requirements.txt` and container registry tags. |
+| NFR-8 | Security | The container must execute using a non-root account (UID 10001), remove all Linux capabilities, prevent privilege escalation, and avoid including credentials in source code or images. | Dockerfile, Kubernetes `securityContext`, and `.gitignore` / `.dockerignore` rules for `.secrets/`. |
+| NFR-9 | Traceability | Every requirement must be connected to a Jira story. Each deployment must record its build number through Kubernetes change-cause metadata and the UI build label. | Requirements table and `kubectl rollout history`. |
+| NFR-10 | Explainability | BBN-generated recommendations must be understandable through the network DAG, CPT values, and individual session scores. | Bayesian Network page. |
 
 ---
 
-## 5. External interface requirements
+## 5. External Interface Requirements
 
-* **User interface**: Streamlit web UI with sidebar navigation (Overview, Slots & Groups, Subjects & Faculty, Rooms & Labs, Bayesian Network, Generate Timetable, Results & Exports).
-* **Input format**: JSON object with `metadata`, `groups[]`, `slots[]`, `rooms[]`, `faculty[]`, `subjects[]` (see `data/sample_data.json`).
-* **Output format**: CSV with day, period, time, subject, faculty, group, room and session columns.
-* **Operational interfaces**: HTTP health endpoint `/_stcore/health` (used by Docker HEALTHCHECK, Kubernetes probes and the Jenkins smoke test).
+The following interfaces define how users and external components interact with the application.
 
-## 6. Hard vs. soft constraints
+- **User Interface:** The application provides a Streamlit-based web interface with sidebar navigation. The available sections are Overview, Slots & Groups, Subjects & Faculty, Rooms & Labs, Bayesian Network, Generate Timetable, and Results & Exports.
 
-| Hard (always enforced) | Soft (BBN-ranked) |
+- **Input Format:** Scheduling information is provided as a JSON object containing `metadata`, `groups[]`, `slots[]`, `rooms[]`, `faculty[]`, and `subjects[]`. The sample structure is available in `data/sample_data.json`.
+
+- **Output Format:** The generated timetable can be exported as a CSV file containing day, period, time, subject, faculty, group, room, and session information.
+
+- **Operational Interface:** The application exposes the HTTP health-check endpoint `/_stcore/health`. It is used by Docker HEALTHCHECK, Kubernetes readiness/liveness probes, and the Jenkins smoke test.
+
+---
+
+## 6. Hard and Soft Scheduling Constraints
+
+The scheduling rules are divided into two categories: mandatory conditions that must always be satisfied and preferences that help improve the quality of the generated timetable.
+
+| Hard Constraints (Mandatory) | Soft Constraints (Preference-Based / BBN Ranked) |
 |---|---|
-| No faculty double booking | Prefer morning periods for lectures |
-| No room double booking | Avoid heavy daily load for a student group |
-| No student-group double booking | Avoid heavy daily load for a faculty member |
-| Faculty availability | Session type vs. time of day comfort |
-| Room type, capacity, resources | |
-| Labs in consecutive periods, same day | |
-| Exact number of weekly sessions per subject | |
+| A faculty member cannot be assigned to two classes at the same time. | Morning time slots are preferred for lectures. |
+| A room cannot be allocated to multiple sessions simultaneously. | Avoid excessive daily workload for student groups. |
+| A student group cannot attend multiple classes in the same period. | Maintain a balanced daily workload for faculty members. |
+| Faculty availability must be respected. | Consider the suitability of session types for different times of the day. |
+| Room type, capacity, and required resources must match the session requirements. | |
+| Laboratory sessions must occupy consecutive periods on the same day. | |
+| Every subject must receive its exact required number of weekly sessions. | |
+
+Hard constraints determine whether a timetable is valid, whereas soft constraints are used by the BBN to improve the comfort and quality of valid scheduling options.
+
+---
